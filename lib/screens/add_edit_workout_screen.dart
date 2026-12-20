@@ -1,9 +1,18 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class AddEditWorkoutScreen extends StatefulWidget {
   final Map<String, dynamic>? existingWorkout;
+  final String? initialTitle;
+  final int? initialSets;
+  final int? initialReps;
 
-  const AddEditWorkoutScreen({super.key, this.existingWorkout});
+  const AddEditWorkoutScreen({
+    super.key,
+    this.existingWorkout,
+    this.initialTitle,
+    this.initialSets,
+    this.initialReps,
+  });
 
   @override
   State<AddEditWorkoutScreen> createState() => _AddEditWorkoutScreenState();
@@ -22,9 +31,14 @@ class _AddEditWorkoutScreenState extends State<AddEditWorkoutScreen> {
   void initState() {
     super.initState();
     final w = widget.existingWorkout;
-    _nameController = TextEditingController(text: w?['title'] ?? '');
-    _setsController = TextEditingController(text: w?['sets']?.toString() ?? '3');
-    _repsController = TextEditingController(text: w?['reps']?.toString() ?? '12');
+    _nameController =
+        TextEditingController(text: w?['title'] ?? widget.initialTitle ?? '');
+    _setsController = TextEditingController(
+      text: (w?['sets'] ?? widget.initialSets ?? 3).toString(),
+    );
+    _repsController = TextEditingController(
+      text: (w?['reps'] ?? widget.initialReps ?? 12).toString(),
+    );
     _weightController =
         TextEditingController(text: w?['weight']?.toString() ?? '0');
     _notesController = TextEditingController(text: w?['notes'] ?? '');
