@@ -15,7 +15,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _waterMl = 1000;
 
-  final List> _workouts = [
+  final List<Map<String, dynamic>> _workouts = [
     {
       'title': 'Bench Press',
       'sets': 4,
@@ -49,7 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
       });
 
   Future<void> _openAddWorkout() async {
-    final result = await Navigator.push>(
+    final result = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(builder: (_) => const AddEditWorkoutScreen()),
     );
@@ -59,7 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openEditWorkout(int index) async {
-    final result = await Navigator.push>(
+   final result = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
         builder: (_) =>
@@ -102,13 +102,13 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 8),
           ...List.generate(_workouts.length, (index) {
             final item = _workouts[index];
-            final weightText = item['weight'] > 0
-                ? ' • ${item['weight']} kg'
-                : '';
+            final weightText =
+                (item['weight'] as double) > 0 ? ' • ${item['weight']} kg' : '';
             return WorkoutCard(
-              title: item['title'],
-              subtitle: '${item['sets']} set x ${item['reps']} tekrar$weightText',
-              isCompleted: item['isCompleted'],
+              title: item['title'] as String,
+              subtitle:
+                  '${item['sets']} set x ${item['reps']} tekrar$weightText',
+              isCompleted: item['isCompleted'] as bool,
               onToggleComplete: (val) {
                 setState(() => item['isCompleted'] = val ?? false);
               },
