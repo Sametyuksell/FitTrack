@@ -1,6 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'exercise_list_screen.dart';
 import 'home_screen.dart';
 import 'settings_screen.dart';
+import 'stats_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
   final bool isDarkMode;
@@ -24,16 +26,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   Widget build(BuildContext context) {
     final List<Widget> screens = [
       HomeScreen(waterGoalMl: _waterGoalMl),
-      const _PlaceholderScreen(
-        title: 'Egzersiz Kütüphanesi',
-        icon: Icons.fitness_center,
-        description: 'Bu ekran Samet Çelik tarafından eklenecek.',
-      ),
-      const _PlaceholderScreen(
-        title: 'İstatistikler ve Geçmiş',
-        icon: Icons.bar_chart,
-        description: 'Bu ekran Samet Çelik tarafından eklenecek.',
-      ),
+      const ExerciseListScreen(),
+      const StatsScreen(),
       SettingsScreen(
         isDarkMode: widget.isDarkMode,
         onThemeChanged: widget.onThemeChanged,
@@ -73,43 +67,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
             label: 'Ayarlar',
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _PlaceholderScreen extends StatelessWidget {
-  final String title;
-  final IconData icon;
-  final String description;
-
-  const _PlaceholderScreen({
-    required this.title,
-    required this.icon,
-    required this.description,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, size: 64, color: Theme.of(context).colorScheme.primary),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              Text(description, textAlign: TextAlign.center),
-            ],
-          ),
-        ),
       ),
     );
   }

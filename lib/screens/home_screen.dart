@@ -1,4 +1,7 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import '../models/workout_log.dart';
+import '../providers/fitness_provider.dart';
 import '../widgets/water_tracker_card.dart';
 import '../widgets/workout_card.dart';
 import 'add_edit_workout_screen.dart';
@@ -15,33 +18,6 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _waterMl = 1000;
 
-  final List<Map<String, dynamic>> _workouts = [
-    {
-      'title': 'Bench Press',
-      'sets': 4,
-      'reps': 10,
-      'weight': 50.0,
-      'notes': 'Isınma sonrası',
-      'isCompleted': true,
-    },
-    {
-      'title': 'Squat',
-      'sets': 3,
-      'reps': 12,
-      'weight': 40.0,
-      'notes': '',
-      'isCompleted': false,
-    },
-    {
-      'title': 'Push-up',
-      'sets': 3,
-      'reps': 15,
-      'weight': 0.0,
-      'notes': 'Vücut ağırlığı',
-      'isCompleted': false,
-    },
-  ];
-
   void _addWater() => setState(() => _waterMl += 250);
 
   void _removeWater() => setState(() {
@@ -53,28 +29,38 @@ class _HomeScreenState extends State<HomeScreen> {
       context,
       MaterialPageRoute(builder: (_) => const AddEditWorkoutScreen()),
     );
-    if (result != null) {
-      setState(() => _workouts.add(result));
+    if (result != null && mounted) {
+      context
+          .read<FitnessProvider>()
+          .addWorkoutLog(WorkoutLog.fromFormMap(result));
     }
   }
 
-  Future<void> _openEditWorkout(int index) async {
-   final result = await Navigator.push<Map<String, dynamic>>(
+  Future<void> _openEditWorkout(WorkoutLog existing) async {
+    final result = await Navigator.push<Map<String, dynamic>>(
       context,
       MaterialPageRoute(
         builder: (_) =>
-            AddEditWorkoutScreen(existingWorkout: _workouts[index]),
+            AddEditWorkoutScreen(existingWorkout: existing.toFormMap()),
       ),
     );
-    if (result != null) {
-      setState(() => _workouts[index] = result);
+    if (result != null && mounted) {
+      context.read<FitnessProvider>().updateWorkoutLog(
+            WorkoutLog.fromFormMap(
+              result,
+              id: existing.id,
+              muscleGroup: existing.muscleGroup,
+              date: existing.date,
+            ),
+          );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final completedCount =
-        _workouts.where((w) => w['isCompleted'] == true).length;
+    final provider = context.watch<FitnessProvider>();
+    final workouts = provider.todayWorkouts;
+    final completedCount = workouts.where((w) => w.isCompleted).length;
 
     return Scaffold(
       appBar: AppBar(
@@ -84,7 +70,7 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Bugünkü Özet ($completedCount/${_workouts.length} tamamlandı)',
+            'Bugünkü Özet ($completedCount/${workouts.length} tamamlandı)',
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
@@ -100,19 +86,17 @@ class _HomeScreenState extends State<HomeScreen> {
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 8),
-          ...List.generate(_workouts.length, (index) {
-            final item = _workouts[index];
+          ...workouts.map((item) {
             final weightText =
-                (item['weight'] as double) > 0 ? ' • ${item['weight']} kg' : '';
+                item.weight > 0 ? ' • ${item.weight} kg' : '';
             return WorkoutCard(
-              title: item['title'] as String,
-              subtitle:
-                  '${item['sets']} set x ${item['reps']} tekrar$weightText',
-              isCompleted: item['isCompleted'] as bool,
-              onToggleComplete: (val) {
-                setState(() => item['isCompleted'] = val ?? false);
+              title: item.title,
+              subtitle: '${item.sets} set x ${item.reps} tekrar$weightText',
+              isCompleted: item.isCompleted,
+              onToggleComplete: (_) {
+                provider.toggleWorkoutCompletion(item.id);
               },
-              onTap: () => _openEditWorkout(index),
+              onTap: () => _openEditWorkout(item),
             );
           }),
         ],
