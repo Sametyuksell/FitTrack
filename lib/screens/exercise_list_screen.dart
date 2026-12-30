@@ -1,9 +1,15 @@
+import 'dart:async';
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../models/exercise.dart';
 import '../providers/fitness_provider.dart';
-import '../services/mock_data_service.dart';
+import '../widgets/empty_state_widget.dart';
+import '../widgets/error_state_widget.dart';
+import '../widgets/loading_widget.dart';
+import '../widgets/network_exercise_image.dart';
 import 'exercise_detail_screen.dart';
 
 class ExerciseListScreen extends StatefulWidget {
@@ -15,37 +21,33 @@ class ExerciseListScreen extends StatefulWidget {
 
 class _ExerciseListScreenState extends State<ExerciseListScreen> {
   late TextEditingController _searchController;
+  Timer? _searchDebounce;
 
   @override
   void initState() {
     super.initState();
-    final initialQuery = context.read<FitnessProvider>().searchQuery;
-    _searchController = TextEditingController(text: initialQuery);
+    final provider = context.read<FitnessProvider>();
+    _searchController = TextEditingController(text: provider.searchQuery);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<FitnessProvider>().loadInitialData();
+    });
   }
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  IconData _iconForMuscleGroup(String group) {
-    switch (group) {
-      case 'Göğüs':
-        return Icons.fitness_center;
-      case 'Sırt':
-        return Icons.accessibility_new;
-      case 'Bacak':
-        return Icons.directions_run;
-      case 'Omuz':
-        return Icons.sports_gymnastics;
-      case 'Kol':
-        return Icons.sports_martial_arts;
-      case 'Karın':
-        return Icons.self_improvement;
-      default:
-        return Icons.sports;
-    }
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 280), () {
+      if (!mounted) return;
+      context.read<FitnessProvider>().setSearchQuery(value);
+    });
   }
 
   Color _difficultyColor(String difficulty) {
@@ -76,13 +78,45 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
     final exercises = provider.filteredExercises;
     final colorScheme = Theme.of(context).colorScheme;
     final hasActiveFilter = provider.searchQuery.isNotEmpty ||
-        provider.selectedMuscleGroup != 'Tümü' ||
-        provider.onlyFavorites;
+        provider.selectedCategoryId != null ||
+        provider.onlyFavorites ||
+        provider.sortOption != ExerciseSortOption.defaultOrder;
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Egzersiz Kütüphanesi'),
         actions: [
+          PopupMenuButton<ExerciseSortOption>(
+            tooltip: 'Sırala',
+            icon: const Icon(Icons.sort),
+            initialValue: provider.sortOption,
+            onSelected: provider.setSortOption,
+            itemBuilder: (context) => const [
+              PopupMenuItem(
+                value: ExerciseSortOption.defaultOrder,
+                child: Text('Varsayılan Sıra'),
+              ),
+              PopupMenuItem(
+                value: ExerciseSortOption.nameAsc,
+                child: Text('İsme Göre (A → Z)'),
+              ),
+              PopupMenuItem(
+                value: ExerciseSortOption.nameDesc,
+                child: Text('İsme Göre (Z → A)'),
+              ),
+              PopupMenuItem(
+                value: ExerciseSortOption.withImagesFirst,
+                child: Text('Görselli Egzersizler Önce'),
+              ),
+            ],
+          ),
+          IconButton(
+            tooltip: 'API verilerini yenile',
+            onPressed: provider.isLoading
+                ? null
+                : () => provider.loadInitialData(forceRefresh: true),
+            icon: const Icon(Icons.refresh),
+          ),
           IconButton(
             tooltip: provider.onlyFavorites
                 ? 'Tüm egzersizleri göster'
@@ -101,15 +135,17 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: TextField(
               controller: _searchController,
-              onChanged: provider.setSearchQuery,
+              onChanged: _onSearchChanged,
               decoration: InputDecoration(
                 hintText: 'Egzersiz, kas grubu veya ekipman ara...',
                 prefixIcon: const Icon(Icons.search),
-                suffixIcon: provider.searchQuery.isNotEmpty
+                suffixIcon: (_searchController.text.isNotEmpty ||
+                        provider.searchQuery.isNotEmpty)
                     ? IconButton(
                         tooltip: 'Aramayı temizle',
                         icon: const Icon(Icons.clear),
                         onPressed: () {
+                          _searchDebounce?.cancel();
                           _searchController.clear();
                           provider.setSearchQuery('');
                         },
@@ -122,53 +158,85 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
               ),
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Row(
-              children: [
-                ...MockDataService.muscleGroups.map((group) {
-                  final isSelected = provider.selectedMuscleGroup == group;
-                  return Padding(
+          ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(
+              dragDevices: {
+                PointerDeviceKind.touch,
+                PointerDeviceKind.mouse,
+                PointerDeviceKind.trackpad,
+              },
+            ),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Row(
+                children: [
+                  Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
-                      label: Text(group),
-                      selected: isSelected,
-                      onSelected: (_) => provider.setMuscleGroup(group),
+                      label: const Text('Tümü'),
+                      selected: provider.selectedCategoryId == null,
+                      onSelected: (_) => provider.selectCategory(null),
                     ),
-                  );
-                }),
-                FilterChip(
-                  avatar: Icon(
-                    provider.onlyFavorites
-                        ? Icons.favorite
-                        : Icons.favorite_border,
-                    size: 16,
-                    color: provider.onlyFavorites ? Colors.redAccent : null,
                   ),
-                  label: Text('Favoriler (${provider.favoriteExercises.length})'),
-                  selected: provider.onlyFavorites,
-                  onSelected: (_) => provider.toggleOnlyFavorites(),
-                ),
-              ],
+                  ...provider.categories.map((category) {
+                    final isSelected =
+                        provider.selectedCategoryId == category.id;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(category.displayName),
+                        selected: isSelected,
+                        onSelected: (_) => provider.selectCategory(category),
+                      ),
+                    );
+                  }),
+                  FilterChip(
+                    avatar: Icon(
+                      provider.onlyFavorites
+                          ? Icons.favorite
+                          : Icons.favorite_border,
+                      size: 16,
+                      color: provider.onlyFavorites ? Colors.redAccent : null,
+                    ),
+                    label: Text(
+                      'Favoriler (${provider.favoriteExercises.length})',
+                    ),
+                    selected: provider.onlyFavorites,
+                    onSelected: (_) => provider.toggleOnlyFavorites(),
+                  ),
+                ],
+              ),
             ),
           ),
+          if (provider.isLoading && exercises.isNotEmpty)
+            const LinearProgressIndicator(minHeight: 2),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  '${exercises.length} egzersiz listeleniyor',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: colorScheme.onSurfaceVariant,
-                    fontWeight: FontWeight.w500,
+                Expanded(
+                  child: Text(
+                    provider.onlyFavorites
+                        ? '${exercises.length} favori egzersiz'
+                        : (provider.totalApiCount > 0 &&
+                                provider.searchQuery.isEmpty)
+                            ? '${exercises.length} / ${provider.totalApiCount} egzersiz (wger API)'
+                            : '${exercises.length} egzersiz listeleniyor',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
                 if (hasActiveFilter)
                   TextButton(
                     onPressed: () {
+                      _searchDebounce?.cancel();
                       _searchController.clear();
                       provider.clearFilters();
                     },
@@ -178,132 +246,194 @@ class _ExerciseListScreenState extends State<ExerciseListScreen> {
             ),
           ),
           Expanded(
-            child: exercises.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.search_off_rounded,
-                            size: 56,
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Arama kriterlerine uygun egzersiz bulunamadı.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          OutlinedButton.icon(
-                            onPressed: () {
-                              _searchController.clear();
-                              provider.clearFilters();
-                            },
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('Tümünü Göster'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                    itemCount: exercises.length,
-                    itemBuilder: (context, index) {
-                      final exercise = exercises[index];
-                      final diffColor = _difficultyColor(exercise.difficulty);
-
-                      return Card(
-                        margin: const EdgeInsets.symmetric(vertical: 6),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 6,
-                          ),
-                          onTap: () => _openDetail(exercise),
-                          leading: Container(
-                            width: 46,
-                            height: 46,
-                            decoration: BoxDecoration(
-                              color: colorScheme.primaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Icon(
-                              _iconForMuscleGroup(exercise.muscleGroup),
-                              color: colorScheme.onPrimaryContainer,
-                            ),
-                          ),
-                          title: Text(
-                            exercise.name,
-                            style: const TextStyle(fontWeight: FontWeight.w600),
-                          ),
-                          subtitle: Padding(
-                            padding: const EdgeInsets.only(top: 4),
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  '${exercise.muscleGroup} • ${exercise.equipment}',
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: diffColor.withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    exercise.difficulty,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: diffColor,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: exercise.isFavorite
-                                    ? 'Favorilerden çıkar'
-                                    : 'Favorilere ekle',
-                                icon: Icon(
-                                  exercise.isFavorite
-                                      ? Icons.favorite
-                                      : Icons.favorite_border,
-                                  color: exercise.isFavorite
-                                      ? Colors.redAccent
-                                      : colorScheme.onSurfaceVariant,
-                                ),
-                                onPressed: () =>
-                                    provider.toggleFavorite(exercise.id),
-                              ),
-                              const Icon(Icons.chevron_right),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
+            child: _buildBodyContent(
+              context: context,
+              provider: provider,
+              exercises: exercises,
+              hasActiveFilter: hasActiveFilter,
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildBodyContent({
+    required BuildContext context,
+    required FitnessProvider provider,
+    required List<Exercise> exercises,
+    required bool hasActiveFilter,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    // 1. LOADING durumu
+    if (provider.isLoading && exercises.isEmpty && !provider.onlyFavorites) {
+      return const LoadingWidget(
+        message: 'Egzersizler wger REST API üzerinden yükleniyor...',
+      );
+    }
+
+    // 2. ERROR durumu (Tekrar Dene destekli)
+    if (provider.errorMessage != null &&
+        exercises.isEmpty &&
+        !provider.onlyFavorites) {
+      return ErrorStateWidget(
+        title: 'Egzersizler Yüklenemedi',
+        message: provider.errorMessage!,
+        onRetry: () => provider.loadInitialData(forceRefresh: true),
+      );
+    }
+
+    // 3. EMPTY durumu
+    if (exercises.isEmpty) {
+      if (provider.onlyFavorites && provider.favoriteExercises.isEmpty) {
+        return EmptyStateWidget(
+          icon: Icons.favorite_border,
+          title: 'Henüz favori egzersizin yok',
+          subtitle:
+              'Beğendiğin egzersizlerin yanındaki kalp ikonuna dokunarak favorilerine ekleyebilirsin.',
+          actionLabel: 'Tüm Egzersizleri Gör',
+          onAction: () {
+            _searchDebounce?.cancel();
+            _searchController.clear();
+            provider.clearFilters();
+          },
+        );
+      }
+
+      return EmptyStateWidget(
+        icon: Icons.search_off_rounded,
+        title: 'Egzersiz bulunamadı',
+        subtitle: hasActiveFilter
+            ? 'Arama veya filtre kriterlerine uygun egzersiz bulunamadı.'
+            : 'API üzerinden gösterilecek egzersiz kaydı bulunmuyor.',
+        actionLabel: hasActiveFilter ? 'Filtreleri Temizle' : 'Tekrar Yükle',
+        onAction: () {
+          if (hasActiveFilter) {
+            _searchDebounce?.cancel();
+            _searchController.clear();
+            provider.clearFilters();
+          } else {
+            provider.loadInitialData(forceRefresh: true);
+          }
+        },
+      );
+    }
+
+    // 4. SUCCESS durumu (dinamik ListView.builder + RefreshIndicator + sayfalama)
+    final bool showLoadMore = provider.hasMore &&
+        !provider.onlyFavorites &&
+        provider.searchQuery.isEmpty;
+
+    return RefreshIndicator(
+      onRefresh: () => provider.loadInitialData(forceRefresh: true),
+      child: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+        itemCount: exercises.length + (showLoadMore ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == exercises.length) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Center(
+                child: provider.isLoadingMore
+                    ? const Padding(
+                        padding: EdgeInsets.all(8),
+                        child: CircularProgressIndicator(strokeWidth: 2.5),
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: provider.loadMoreExercises,
+                        icon: const Icon(Icons.expand_more),
+                        label: const Text('Daha Fazla Egzersiz Yükle'),
+                      ),
+              ),
+            );
+          }
+
+          final exercise = exercises[index];
+          final diffColor = _difficultyColor(exercise.difficulty);
+
+          return Card(
+            margin: const EdgeInsets.symmetric(vertical: 6),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: ListTile(
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 8,
+              ),
+              onTap: () => _openDetail(exercise),
+              leading: NetworkExerciseImage(
+                imageUrl: exercise.imageUrl,
+                width: 56,
+                height: 56,
+                borderRadius: 12,
+              ),
+              title: Text(
+                exercise.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      '${exercise.muscleGroup} • ${exercise.equipment}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: diffColor.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        exercise.difficulty,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: diffColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: exercise.isFavorite
+                        ? 'Favorilerden çıkar'
+                        : 'Favorilere ekle',
+                    icon: Icon(
+                      exercise.isFavorite
+                          ? Icons.favorite
+                          : Icons.favorite_border,
+                      color: exercise.isFavorite
+                          ? Colors.redAccent
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    onPressed: () => provider.toggleFavorite(
+                      exercise.id,
+                      fallbackExercise: exercise,
+                    ),
+                  ),
+                  const Icon(Icons.chevron_right),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }

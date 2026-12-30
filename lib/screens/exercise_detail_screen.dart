@@ -4,12 +4,29 @@ import 'package:provider/provider.dart';
 import '../models/exercise.dart';
 import '../models/workout_log.dart';
 import '../providers/fitness_provider.dart';
+import '../widgets/error_state_widget.dart';
+import '../widgets/loading_widget.dart';
+import '../widgets/network_exercise_image.dart';
 import 'add_edit_workout_screen.dart';
 
-class ExerciseDetailScreen extends StatelessWidget {
+class ExerciseDetailScreen extends StatefulWidget {
   final Exercise exercise;
 
   const ExerciseDetailScreen({super.key, required this.exercise});
+
+  @override
+  State<ExerciseDetailScreen> createState() => _ExerciseDetailScreenState();
+}
+
+class _ExerciseDetailScreenState extends State<ExerciseDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<FitnessProvider>().loadExerciseDetail(widget.exercise);
+    });
+  }
 
   IconData _iconForMuscleGroup(String group) {
     switch (group) {
@@ -18,6 +35,7 @@ class ExerciseDetailScreen extends StatelessWidget {
       case 'Sırt':
         return Icons.accessibility_new;
       case 'Bacak':
+      case 'Baldır':
         return Icons.directions_run;
       case 'Omuz':
         return Icons.sports_gymnastics;
@@ -25,6 +43,8 @@ class ExerciseDetailScreen extends StatelessWidget {
         return Icons.sports_martial_arts;
       case 'Karın':
         return Icons.self_improvement;
+      case 'Kardiyo':
+        return Icons.favorite_outline;
       default:
         return Icons.sports;
     }
@@ -59,24 +79,39 @@ class ExerciseDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<FitnessProvider>();
-    final current = provider.getExerciseById(exercise.id) ?? exercise;
+    final Exercise current =
+        (provider.selectedDetailExercise?.id == widget.exercise.id
+                ? provider.selectedDetailExercise
+                : provider.getExerciseById(widget.exercise.id)) ??
+            widget.exercise;
+    final bool isFavorite = provider.isExerciseFavorite(current.id);
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(current.name),
         actions: [
+          if (current.apiId != null)
+            IconButton(
+              tooltip: 'Detayı API\'den yenile',
+              onPressed: provider.isDetailLoading
+                  ? null
+                  : () => provider.loadExerciseDetail(
+                        current,
+                        forceRefresh: true,
+                      ),
+              icon: const Icon(Icons.refresh),
+            ),
           IconButton(
-            tooltip: current.isFavorite
-                ? 'Favorilerden çıkar'
-                : 'Favorilere ekle',
+            tooltip: isFavorite ? 'Favorilerden çıkar' : 'Favorilere ekle',
             icon: Icon(
-              current.isFavorite ? Icons.favorite : Icons.favorite_border,
-              color: current.isFavorite ? Colors.redAccent : null,
+              isFavorite ? Icons.favorite : Icons.favorite_border,
+              color: isFavorite ? Colors.redAccent : null,
             ),
             onPressed: () {
-              provider.toggleFavorite(current.id);
-              final added = !current.isFavorite;
+              provider.toggleFavorite(current.id, fallbackExercise: current);
+              final added = !isFavorite;
+              ScaffoldMessenger.of(context).clearSnackBars();
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   duration: const Duration(seconds: 2),
@@ -91,109 +126,234 @@ class ExerciseDetailScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      body: Column(
         children: [
-          Container(
-            height: 180,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF1B365D), Color(0xFF2E7D6F)],
-              ),
-              borderRadius: BorderRadius.circular(20),
+          if (provider.isDetailLoading)
+            const LinearProgressIndicator(minHeight: 2),
+          Expanded(
+            child: _buildBody(context, provider, current, colorScheme),
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: FilledButton.icon(
+          onPressed: () => _addToProgram(context, current),
+          icon: const Icon(Icons.add_circle_outline),
+          label: const Text('Antrenman Programıma Ekle'),
+          style: FilledButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 14),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBody(
+    BuildContext context,
+    FitnessProvider provider,
+    Exercise current,
+    ColorScheme colorScheme,
+  ) {
+    if (provider.isDetailLoading && current.description.isEmpty) {
+      return const LoadingWidget(
+        message: 'Egzersiz detayları API üzerinden yükleniyor...',
+      );
+    }
+
+    if (provider.detailErrorMessage != null && current.description.isEmpty) {
+      return ErrorStateWidget(
+        title: 'Detay Bilgisi Alınamadı',
+        message: provider.detailErrorMessage!,
+        onRetry: () => provider.loadExerciseDetail(
+          widget.exercise,
+          forceRefresh: true,
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (provider.detailErrorMessage != null) ...[
+          Card(
+            color: colorScheme.errorContainer.withValues(alpha: 0.45),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
             ),
-            child: Stack(
-              children: [
-                Positioned(
-                  right: -12,
-                  bottom: -12,
-                  child: Icon(
-                    _iconForMuscleGroup(current.muscleGroup),
-                    size: 130,
-                    color: Colors.white.withValues(alpha: 0.12),
-                  ),
+            child: ListTile(
+              leading: Icon(Icons.warning_amber_rounded,
+                  color: colorScheme.error),
+              title: Text(
+                provider.detailErrorMessage!,
+                style: const TextStyle(fontSize: 13),
+              ),
+              trailing: TextButton(
+                onPressed: () => provider.loadExerciseDetail(
+                  widget.exercise,
+                  forceRefresh: true,
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          current.muscleGroup,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ),
-                      Column(
+                child: const Text('Tekrar Dene'),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        Container(
+          height: 185,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF1B365D), Color(0xFF2E7D6F)],
+            ),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Stack(
+            children: [
+              Positioned(
+                right: -12,
+                bottom: -12,
+                child: Icon(
+                  _iconForMuscleGroup(current.muscleGroup),
+                  size: 130,
+                  color: Colors.white.withValues(alpha: 0.12),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(18),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            current.name,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 24,
-                              fontWeight: FontWeight.bold,
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              current.muscleGroup,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 13,
+                              ),
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Ekipman: ${current.equipment} • Zorluk: ${current.difficulty}',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontSize: 13,
-                            ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                current.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 21,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Ekipman: ${current.equipment} • Zorluk: ${current.difficulty}',
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
+                    ),
+                    if (current.imageUrl != null &&
+                        current.imageUrl!.isNotEmpty) ...[
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.92),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: NetworkExerciseImage(
+                          imageUrl: current.imageUrl,
+                          width: 108,
+                          height: 108,
+                          borderRadius: 12,
+                        ),
+                      ),
                     ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _InfoBadgeCard(
-                  icon: Icons.track_changes,
-                  label: 'Hedef Kas',
-                  value: current.muscleGroup,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _InfoBadgeCard(
-                  icon: Icons.handyman_outlined,
-                  label: 'Ekipman',
-                  value: current.equipment,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _InfoBadgeCard(
-                  icon: Icons.repeat,
-                  label: 'Önerilen',
-                  value: '${current.defaultSets}x${current.defaultReps}',
+                  ],
                 ),
               ),
             ],
           ),
+        ),
+        if (current.imageUrls.length > 1) ...[
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 92,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: current.imageUrls.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (context, index) {
+                return Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: NetworkExerciseImage(
+                    imageUrl: current.imageUrls[index],
+                    width: 84,
+                    height: 84,
+                    borderRadius: 8,
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: _InfoBadgeCard(
+                icon: Icons.track_changes,
+                label: 'Hedef Kas',
+                value: current.muscleGroup,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _InfoBadgeCard(
+                icon: Icons.handyman_outlined,
+                label: 'Ekipman',
+                value: current.equipment,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _InfoBadgeCard(
+                icon: Icons.repeat,
+                label: 'Önerilen',
+                value: '${current.defaultSets}x${current.defaultReps}',
+              ),
+            ),
+          ],
+        ),
+        if (current.primaryMuscles.isNotEmpty ||
+            current.secondaryMuscles.isNotEmpty) ...[
           const SizedBox(height: 16),
           Card(
             shape: RoundedRectangleBorder(
@@ -206,10 +366,11 @@ class ExerciseDetailScreen extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Icon(Icons.info_outline, color: colorScheme.primary),
+                      Icon(Icons.accessibility_new,
+                          color: colorScheme.primary),
                       const SizedBox(width: 8),
                       const Text(
-                        'Egzersiz Özeti',
+                        'Çalıştırılan Kas Grupları',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -217,15 +378,94 @@ class ExerciseDetailScreen extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    current.description,
-                    style: const TextStyle(height: 1.5),
-                  ),
+                  if (current.primaryMuscles.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'Birincil Kaslar',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: current.primaryMuscles
+                          .map(
+                            (m) => Chip(
+                              label: Text(m),
+                              visualDensity: VisualDensity.compact,
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                  if (current.secondaryMuscles.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      'İkincil Kaslar',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: current.secondaryMuscles
+                          .map(
+                            (m) => Chip(
+                              label: Text(m),
+                              visualDensity: VisualDensity.compact,
+                              backgroundColor:
+                                  colorScheme.surfaceContainerHighest,
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
+        ],
+        const SizedBox(height: 12),
+        Card(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.info_outline, color: colorScheme.primary),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Egzersiz Özeti',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  current.description,
+                  style: const TextStyle(height: 1.5),
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (current.instructions.isNotEmpty) ...[
           const SizedBox(height: 12),
           Card(
             shape: RoundedRectangleBorder(
@@ -284,20 +524,21 @@ class ExerciseDetailScreen extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 16),
         ],
-      ),
-      bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: FilledButton.icon(
-          onPressed: () => _addToProgram(context, current),
-          icon: const Icon(Icons.add_circle_outline),
-          label: const Text('Antrenman Programıma Ekle'),
-          style: FilledButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 14),
+        if (current.apiId != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            'Kaynak: wger REST API (Kayıt #${current.apiId})'
+            '${current.licenseAuthor != null ? ' • Yazar: ${current.licenseAuthor}' : ''}',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 12,
+              color: colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
-      ),
+        ],
+        const SizedBox(height: 16),
+      ],
     );
   }
 }
