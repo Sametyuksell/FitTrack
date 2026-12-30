@@ -4,13 +4,16 @@ import 'package:provider/provider.dart';
 import 'providers/app_preferences_provider.dart';
 import 'providers/fitness_provider.dart';
 import 'screens/main_navigation_screen.dart';
+import 'services/api_service.dart';
 
 void main() {
   runApp(const FitTrackApp());
 }
 
 class FitTrackApp extends StatelessWidget {
-  const FitTrackApp({super.key});
+  final ApiService? apiService;
+
+  const FitTrackApp({super.key, this.apiService});
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +21,9 @@ class FitTrackApp extends StatelessWidget {
 
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => FitnessProvider()),
+        ChangeNotifierProvider(
+          create: (_) => FitnessProvider(apiService: apiService),
+        ),
         ChangeNotifierProvider(create: (_) => AppPreferencesProvider()),
       ],
       child: Consumer<AppPreferencesProvider>(
