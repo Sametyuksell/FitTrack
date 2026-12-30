@@ -6,6 +6,7 @@ class WorkoutCard extends StatelessWidget {
   final bool isCompleted;
   final ValueChanged<bool?> onToggleComplete;
   final VoidCallback onTap;
+  final VoidCallback? onDelete;
 
   const WorkoutCard({
     super.key,
@@ -14,6 +15,7 @@ class WorkoutCard extends StatelessWidget {
     required this.isCompleted,
     required this.onToggleComplete,
     required this.onTap,
+    this.onDelete,
   });
 
   @override
@@ -35,7 +37,18 @@ class WorkoutCard extends StatelessWidget {
           ),
         ),
         subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (onDelete != null)
+              IconButton(
+                tooltip: 'Antrenmanı sil',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: onDelete,
+              ),
+            const Icon(Icons.chevron_right),
+          ],
+        ),
       ),
     );
   }

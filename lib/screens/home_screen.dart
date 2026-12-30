@@ -49,6 +49,25 @@ class HomeScreen extends StatelessWidget {
     }
   }
 
+  void _deleteWorkout(BuildContext context, WorkoutLog item) {
+    final provider = context.read<FitnessProvider>();
+    final removed = provider.deleteWorkoutLog(item.id);
+    if (removed == null) return;
+
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        duration: const Duration(seconds: 3),
+        showCloseIcon: true,
+        content: Text('${removed.title} silindi.'),
+        action: SnackBarAction(
+          label: 'Geri Al',
+          onPressed: () => provider.restoreWorkoutLog(removed),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final fitnessProvider = context.watch<FitnessProvider>();
@@ -192,6 +211,7 @@ class HomeScreen extends StatelessWidget {
                       .toggleWorkoutCompletion(item.id);
                 },
                 onTap: () => _openEditWorkout(context, item),
+                onDelete: () => _deleteWorkout(context, item),
               );
             }),
         ],

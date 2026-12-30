@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -23,6 +25,7 @@ class AddEditWorkoutScreen extends StatefulWidget {
 
 class _AddEditWorkoutScreenState extends State<AddEditWorkoutScreen> {
   final _formKey = GlobalKey<FormState>();
+  final ScrollController _quickPickScrollController = ScrollController();
 
   late TextEditingController _nameController;
   late TextEditingController _setsController;
@@ -49,6 +52,7 @@ class _AddEditWorkoutScreenState extends State<AddEditWorkoutScreen> {
 
   @override
   void dispose() {
+    _quickPickScrollController.dispose();
     _nameController.dispose();
     _setsController.dispose();
     _repsController.dispose();
@@ -92,28 +96,43 @@ class _AddEditWorkoutScreenState extends State<AddEditWorkoutScreen> {
               ),
               const SizedBox(height: 8),
               SizedBox(
-                height: 38,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: availableExercises.length > 8
-                      ? 8
-                      : availableExercises.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, index) {
-                    final exercise = availableExercises[index];
-                    return ActionChip(
-                      label: Text(exercise.name),
-                      onPressed: () {
-                        setState(() {
-                          _nameController.text = exercise.name;
-                          _setsController.text =
-                              exercise.defaultSets.toString();
-                          _repsController.text =
-                              exercise.defaultReps.toString();
-                        });
+                height: 52,
+                child: Scrollbar(
+                  controller: _quickPickScrollController,
+                  thumbVisibility: true,
+                  child: ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context).copyWith(
+                      dragDevices: {
+                        PointerDeviceKind.touch,
+                        PointerDeviceKind.mouse,
+                        PointerDeviceKind.trackpad,
                       },
-                    );
-                  },
+                    ),
+                    child: ListView.separated(
+                      controller: _quickPickScrollController,
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      itemCount: availableExercises.length > 8
+                          ? 8
+                          : availableExercises.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final exercise = availableExercises[index];
+                        return ActionChip(
+                          label: Text(exercise.name),
+                          onPressed: () {
+                            setState(() {
+                              _nameController.text = exercise.name;
+                              _setsController.text =
+                                  exercise.defaultSets.toString();
+                              _repsController.text =
+                                  exercise.defaultReps.toString();
+                            });
+                          },
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(height: 16),

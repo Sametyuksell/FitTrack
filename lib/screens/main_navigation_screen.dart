@@ -29,6 +29,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
+          ScaffoldMessenger.of(context).clearSnackBars();
           setState(() => _selectedIndex = index);
         },
         destinations: const [
