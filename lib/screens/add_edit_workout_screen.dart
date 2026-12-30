@@ -1,4 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/fitness_provider.dart';
 
 class AddEditWorkoutScreen extends StatefulWidget {
   final Map<String, dynamic>? existingWorkout;
@@ -71,6 +74,7 @@ class _AddEditWorkoutScreenState extends State<AddEditWorkoutScreen> {
   @override
   Widget build(BuildContext context) {
     final isEditing = widget.existingWorkout != null;
+    final availableExercises = context.watch<FitnessProvider>().exercises;
 
     return Scaffold(
       appBar: AppBar(
@@ -81,6 +85,39 @@ class _AddEditWorkoutScreenState extends State<AddEditWorkoutScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (!isEditing && availableExercises.isNotEmpty) ...[
+              Text(
+                'Kütüphaneden Hızlı Seç',
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 38,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: availableExercises.length > 8
+                      ? 8
+                      : availableExercises.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 8),
+                  itemBuilder: (context, index) {
+                    final exercise = availableExercises[index];
+                    return ActionChip(
+                      label: Text(exercise.name),
+                      onPressed: () {
+                        setState(() {
+                          _nameController.text = exercise.name;
+                          _setsController.text =
+                              exercise.defaultSets.toString();
+                          _repsController.text =
+                              exercise.defaultReps.toString();
+                        });
+                      },
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
             TextFormField(
               controller: _nameController,
               decoration: const InputDecoration(

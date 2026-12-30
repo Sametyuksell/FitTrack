@@ -1,18 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../providers/app_preferences_provider.dart';
 
 class SettingsScreen extends StatefulWidget {
-  final bool isDarkMode;
-  final ValueChanged<bool> onThemeChanged;
-  final int waterGoalMl;
-  final ValueChanged<int> onWaterGoalChanged;
-
-  const SettingsScreen({
-    super.key,
-    required this.isDarkMode,
-    required this.onThemeChanged,
-    required this.waterGoalMl,
-    required this.onWaterGoalChanged,
-  });
+  const SettingsScreen({super.key});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -24,8 +16,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _waterGoalController =
-        TextEditingController(text: widget.waterGoalMl.toString());
+    final initialGoal = context.read<AppPreferencesProvider>().waterGoalMl;
+    _waterGoalController = TextEditingController(text: initialGoal.toString());
   }
 
   @override
@@ -36,20 +28,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _updateGoal() {
     final parsed = int.tryParse(_waterGoalController.text.trim());
-    if (parsed != null && parsed >= 500) {
-      widget.onWaterGoalChanged(parsed);
+    if (parsed != null &&
+        context.read<AppPreferencesProvider>().updateWaterGoal(parsed)) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Günlük su hedefi $parsed ml olarak güncellendi.')),
+        SnackBar(
+          content: Text('Günlük su hedefi $parsed ml olarak güncellendi.'),
+        ),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Lütfen en az 500 ml geçerli bir değer girin.')),
+        const SnackBar(
+          content:
+              Text('Lütfen 500 ml ile 10000 ml arasında geçerli bir değer girin.'),
+        ),
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final prefs = context.watch<AppPreferencesProvider>();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Profil ve Ayarlar'),
@@ -71,12 +70,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Divider(height: 32),
           SwitchListTile(
             title: const Text('Karanlık Tema'),
-            subtitle: const Text('Uygulama görünümünü açık/koyu olarak değiştir'),
+            subtitle:
+                const Text('Uygulama görünümünü açık/koyu olarak değiştir'),
             secondary: Icon(
-              widget.isDarkMode ? Icons.dark_mode : Icons.light_mode,
+              prefs.isDarkMode ? Icons.dark_mode : Icons.light_mode,
             ),
-            value: widget.isDarkMode,
-            onChanged: widget.onThemeChanged,
+            value: prefs.isDarkMode,
+            onChanged: (val) =>
+                context.read<AppPreferencesProvider>().setDarkMode(val),
           ),
           const Divider(height: 32),
           const Text(
@@ -102,6 +103,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 child: const Text('Kaydet'),
               ),
             ],
+          ),
+          const Divider(height: 32),
+          Card(
+            elevation: 0,
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: const ListTile(
+              leading: Icon(Icons.cloud_outlined),
+              title: Text(
+                'Veri Kaynağı: wger REST API',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(
+                'https://wger.de/api/v2 • Aşama 2 REST API & Provider sürümü',
+              ),
+            ),
           ),
         ],
       ),

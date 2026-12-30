@@ -1,18 +1,12 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'exercise_list_screen.dart';
 import 'home_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
-  final bool isDarkMode;
-  final ValueChanged<bool> onThemeChanged;
-
-  const MainNavigationScreen({
-    super.key,
-    required this.isDarkMode,
-    required this.onThemeChanged,
-  });
+  const MainNavigationScreen({super.key});
 
   @override
   State<MainNavigationScreen> createState() => _MainNavigationScreenState();
@@ -20,26 +14,18 @@ class MainNavigationScreen extends StatefulWidget {
 
 class _MainNavigationScreenState extends State<MainNavigationScreen> {
   int _selectedIndex = 0;
-  int _waterGoalMl = 2500;
+
+  static const List<Widget> _screens = [
+    HomeScreen(),
+    ExerciseListScreen(),
+    StatsScreen(),
+    SettingsScreen(),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final List<Widget> screens = [
-      HomeScreen(waterGoalMl: _waterGoalMl),
-      const ExerciseListScreen(),
-      const StatsScreen(),
-      SettingsScreen(
-        isDarkMode: widget.isDarkMode,
-        onThemeChanged: widget.onThemeChanged,
-        waterGoalMl: _waterGoalMl,
-        onWaterGoalChanged: (newGoal) {
-          setState(() => _waterGoalMl = newGoal);
-        },
-      ),
-    ];
-
     return Scaffold(
-      body: screens[_selectedIndex],
+      body: _screens[_selectedIndex],
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
