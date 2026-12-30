@@ -22,11 +22,12 @@ Spor salonunda veya evde düzenli egzersiz yapmak isteyen bireylerin antrenman p
 * **Dokümantasyon:** https://wger.de/en/software/api
 * **Base URL:** `https://wger.de/api/v2`
 * **Kimlik Doğrulama:** Gerekmiyor (herkese açık okuma endpoint'leri)
-* **Planlanan Endpoint'ler:**
-  * `GET /exerciseinfo/?limit=20&language=2` – Egzersiz listeleme (isim, açıklama, kas grubu, ekipman ve görseller)
-  * `GET /exercisecategory/` – Kas grubu / kategori listesi
-  * `GET /exercise/search/?term={query}&language=english` – Egzersiz arama
-  * `GET /exerciseinfo/{id}/` – Seçilen egzersizin detay bilgisi
+* **Kullanılan Endpoint'ler:**
+  * `GET /exercisecategory/` – Dinamik kas grubu / kategori listesi (8 kategori)
+  * `GET /exerciseinfo/?limit=40&offset=0` – Sayfalı egzersiz kütüphanesi listeleme (isim, açıklama, kaslar, ekipman ve görseller)
+  * `GET /exerciseinfo/?category={id}&limit=40` – Seçilen kas grubuna göre sunucu taraflı kategori filtreleme
+  * `GET /exerciseinfo/{id}/` – Seçilen egzersizin tam detay bilgisi (birincil/ikincil kaslar, görseller, talimatlar)
+  * `GET /equipment/` – Ekipman listesi
 
 ## Temel Özellikler
 
@@ -51,7 +52,7 @@ Spor salonunda veya evde düzenli egzersiz yapmak isteyen bireylerin antrenman p
 ```text
 lib/
 ├── main.dart                           # Uygulama giriş noktası, MultiProvider ve tema
-├── models/                             # Veri modelleri (exercise.dart, workout_log.dart)
+├── models/                             # Veri modelleri (exercise.dart, exercise_category.dart, workout_log.dart)
 ├── providers/
 │   ├── app_preferences_provider.dart   # Tema, günlük su tüketimi ve su hedefi durumu
 │   └── fitness_provider.dart           # Egzersizler, favoriler, antrenmanlar ve istatistik durumu
@@ -63,7 +64,8 @@ lib/
 ├── screens/                            # 6 işlevsel ekran + MainNavigationScreen
 └── widgets/                            # Ortak UI bileşenleri (Loading, Empty, Error, Image, Kartlar, Grafik)
 test/
-├── widget_test.dart                    # Model ve temel ekran akış testleri
+├── widget_test.dart                    # Model ve uçtan uca ekran akış testleri
+├── api_integration_test.dart           # wger JSON ayrıştırma, ApiService ve FitnessProvider async testleri
 └── phase2_ui_states_test.dart          # ApiException, AppPreferencesProvider ve UI durum testleri
 ```
 
